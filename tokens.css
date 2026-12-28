@@ -255,6 +255,28 @@
   background: var(--cu-tile-hover);
 }
 
+/* ---- controls ---- */
+
+/* The selected option's pill slides: its leading edge goes first and its trailing edge follows. */
+.cu-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 9999px;
+}
+.cu-thumb[data-to="right"] {
+  transition:
+    right 220ms var(--cu-move-ease),
+    left 380ms var(--cu-move-ease);
+}
+.cu-thumb[data-to="left"] {
+  transition:
+    left 220ms var(--cu-move-ease),
+    right 380ms var(--cu-move-ease);
+}
+
+/* ---- figures ---- */
+
 .cu-digits {
   position: relative;
   font-variant-numeric: tabular-nums;

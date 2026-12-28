@@ -237,9 +237,28 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
 
 // ---- primitives ---------------------------------------------------------------
 
-function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+function Segmented<T extends string>({ value, options, onChange, label, busy }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string; /** What was picked is still loading. */ busy?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ left: number; right: number; to: "left" | "right" } | null>(null);
+  // Measured again when any option changes size: "Costliest" becomes "Largest".
+  useLayoutEffect(() => {
+    const track = box.current;
+    if (!track) return;
+    const measure = () => {
+      const on = track.querySelector<HTMLElement>("[aria-checked=true]");
+      if (!on) return;
+      const left = on.offsetLeft;
+      const right = track.clientWidth - left - on.offsetWidth;
+      setAt((was) => (was?.left === left && was.right === right ? was : { left, right, to: was && left < was.left ? "left" : "right" }));
+    };
+    measure();
+    const sizes = new ResizeObserver(measure);
+    track.querySelectorAll("button").forEach((b) => sizes.observe(b));
+    return () => sizes.disconnect();
+  }, [value]);
   return (
-    <div role="radiogroup" aria-label={label} className="cu-seg inline-flex shrink-0 rounded-lg bg-muted p-0.5">
+    <div ref={box} role="radiogroup" aria-label={label} className="cu-seg relative inline-flex shrink-0 rounded-lg bg-muted p-0.5">
+      {at ? <span aria-hidden className={cn("cu-thumb bg-background shadow-sm", busy && "motion-safe:animate-pulse")} data-to={at.to} style={{ left: at.left, right: at.right }} /> : null}
       {options.map((o) => (
         <button
           key={o.value}
@@ -248,8 +267,8 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "cu-hover rounded-md px-2.5 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
-            o.value === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+            "cu-hover relative rounded-md px-2.5 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.96]",
+            o.value === value ? "text-foreground" : "text-muted-foreground hover:text-foreground",
           )}
         >
           {o.label}
