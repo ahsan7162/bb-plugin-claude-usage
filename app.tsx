@@ -459,23 +459,30 @@ function useGlance(filter: (parts: Part[]) => Part[]) {
   }, [reports, filter]);
 }
 
-function WindowTile({ r, burn }: { r: WindowRead; burn: Limits["burn"] }) {
+function WindowTile({ r, burn, i }: { r: WindowRead; burn: Limits["burn"]; i: number }) {
   const projection = projectionOf(r);
   return (
-    <div key={r.state} className={cn("cu-tile min-w-56 flex-1 p-6", r.state !== "room" && "cu-wash")} data-state={r.state}>
-      <div className="text-xs text-muted-foreground">{r.w.label}</div>
-      <div className="cu-num mt-1 text-[40px] font-bold leading-none tracking-[-0.03em] text-foreground">
-        <Digits text={`${Math.round(r.leftPct)}%`} />
+    <div className="cu-in min-w-56 flex-1" style={nth(i + 2)}>
+      <div className="cu-tile h-full p-6" data-state={r.state}>
+        <div className="text-xs text-muted-foreground">{r.w.label}</div>
+        <div className="mt-1 text-[40px] font-bold leading-none tracking-[-0.03em] text-foreground">
+          <Digits text={`${Math.round(r.leftPct)}%`} />
+        </div>
+        <div className="mt-2 text-sm text-foreground">{verdictOf(r)}</div>
+        {projection ? <div className="mt-1 text-xs text-muted-foreground">{projection}</div> : null}
+        {r.w.kind === "five-hour" && burn ? <div className="cu-num text-xs text-muted-foreground">{fmtCost(burn.blockCost)} so far this block</div> : null}
+        {r.leftMs !== null && r.w.resetsAt ? (
+          <div className="cu-turn cu-num mt-3 text-xs text-muted-foreground">
+            <span>Resets in {fmtDuration(r.leftMs)}</span>
+            <span>Resets {new Date(r.w.resetsAt).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}</span>
+          </div>
+        ) : null}
       </div>
-      <div className="mt-2 text-sm text-foreground">{verdictOf(r)}</div>
-      {projection ? <div className="mt-1 text-xs text-muted-foreground">{projection}</div> : null}
-      {r.w.kind === "five-hour" && burn ? <div className="cu-num text-xs text-muted-foreground">{fmtCost(burn.blockCost)} so far this block</div> : null}
-      {r.leftMs !== null ? <div className="cu-num mt-3 text-xs text-muted-foreground">Resets in {fmtDuration(r.leftMs)}</div> : null}
     </div>
   );
 }
 
-function AllClearTop({ limits, error, now, glance }: { limits: Limits | null; error: string | null; now: number; glance: ReturnType<typeof useGlance> }) {
+function AllClearTop({ limits, error, now, glance, onRange, onModel }: { limits: Limits | null; error: string | null; now: number; glance: ReturnType<typeof useGlance>; onRange: (range: Range) => void; onModel: ((model: string) => void) | null }) {
   if (error) return <Notice tone="error">Limits could not be read: {error}</Notice>;
   if (!limits)
     return (
@@ -491,35 +498,73 @@ function AllClearTop({ limits, error, now, glance }: { limits: Limits | null; er
   const reads = limits.windows.map((w) => readWindow(w, now));
   const lead = reads.find((r) => r.state === "out") ?? reads.find((r) => r.state === "tight") ?? reads[0];
   const status = lead ? verdictOf(lead) : limits.error ? "Plan limits are unavailable." : "No limits reported.";
-  const chips = [
-    limits.burn ? `${usd.format(limits.burn.costPerHour)}/h right now` : "Idle right now",
-    glance ? `${fmtCost(glance.today)} today` : null,
-    glance ? `${fmtCost(glance.week)} this week` : null,
-    glance?.top ? `${pct1.format(glance.top.share)} on ${glance.top.model}` : null,
-  ].filter((c): c is string => c !== null);
+  const chip = "cu-chip cu-num block px-3.5 py-1.5 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const top = glance?.top;
   return (
-    <section aria-label="Plan limits" className="space-y-8">
-      <div>
-        <h2 key={status} className="cu-status max-w-[18ch] text-[36px] font-bold leading-[1.05] tracking-[-0.03em] text-foreground md:text-[52px]">
-          {status}
+    <Section label="Plan limits" className="space-y-8">
+      <div className="cu-away">
+        <h2 key={status} className="max-w-[18ch] text-[36px] font-bold leading-[1.05] tracking-[-0.03em] text-foreground md:text-[52px]">
+          {status.split(" ").map((word, i) => (
+            <span key={i}>
+              {i > 0 ? " " : null}
+              <span className="cu-word" style={nth(i)}>
+                {word}
+              </span>
+            </span>
+          ))}
         </h2>
         <p className="mt-3 text-sm text-muted-foreground">{limits.plan ? `Claude ${limits.plan}` : limits.error ?? ""}</p>
       </div>
       {reads.length > 0 ? (
         <div className="flex flex-wrap gap-3">
-          {reads.map((r) => (
-            <WindowTile key={r.w.label} r={r} burn={limits.burn} />
+          {reads.map((r, i) => (
+            <WindowTile key={r.w.label} r={r} burn={limits.burn} i={i} />
           ))}
         </div>
       ) : null}
       <ul className="flex flex-wrap gap-2 text-sm" aria-label="Spend at a glance">
-        {chips.map((c) => (
-          <li key={c} className="cu-chip cu-num px-3.5 py-1.5 text-foreground">
-            {c}
+        <li className="cu-in" style={nth(5)}>
+          <span className={chip}>
+            {limits.burn ? (
+              <>
+                <span className="cu-live" aria-hidden />
+                <Digits text={usd.format(limits.burn.costPerHour)} />
+                /h right now
+              </>
+            ) : (
+              "Idle right now"
+            )}
+          </span>
+        </li>
+        {glance ? (
+          <>
+            <li className="cu-in" style={nth(6)}>
+              <button type="button" className={chip} title="Show today on the page" onClick={() => onRange("today")}>
+                <Digits text={fmtCost(glance.today)} /> today
+              </button>
+            </li>
+            <li className="cu-in" style={nth(7)}>
+              <button type="button" className={chip} title="Show the last 7 days on the page" onClick={() => onRange("7d")}>
+                <Digits text={fmtCost(glance.week)} /> this week
+              </button>
+            </li>
+          </>
+        ) : null}
+        {top ? (
+          <li className="cu-in" style={nth(8)}>
+            {onModel ? (
+              <button type="button" className={chip} title="Show only this model on the page" onClick={() => onModel(top.model)}>
+                <Digits text={pct1.format(top.share)} /> on {top.model}
+              </button>
+            ) : (
+              <span className={chip}>
+                <Digits text={pct1.format(top.share)} /> on {top.model}
+              </span>
+            )}
           </li>
-        ))}
+        ) : null}
       </ul>
-    </section>
+    </Section>
   );
 }
 
@@ -1088,7 +1133,7 @@ function UsagePage() {
   const [metric, setMetric] = useState<Metric>(remembered.metric);
   const [tab, setTab] = useState<Tab>(remembered.tab);
   const [hiddenAgents, setHiddenAgents] = useHiddenAgents();
-  const [model, setModel] = useState<string | null>(null);
+  const [pickedModel, setModel] = useState<string | null>(null);
   const [focusDay, setFocusDay] = useState<string | null>(null);
   const [picked, setPicked] = useState<{ day: string } | null>(null);
   const { report, reportRange, error, loading, reload } = useReport(range);
@@ -1125,7 +1170,6 @@ function UsagePage() {
     (parts: Part[]) => (shownAgents.length === agents.length ? parts : parts.filter((p) => shownAgents.includes(p.agent))),
     [shownAgents, agents],
   );
-  const partsOf = useCallback((parts: Part[]) => byAgent(parts).filter((p) => !model || p.model === model), [byAgent, model]);
 
   // Models ranked over the agent filter only, so the list stays whole while one model is picked.
   const models = useMemo(() => {
@@ -1133,6 +1177,9 @@ function UsagePage() {
     for (const s of report?.sessions ?? []) for (const p of byAgent(s.parts)) map.set(p.model, addPart(map.get(p.model) ?? emptyTotals(), p));
     return [...map].sort((a, b) => valueOf(metric, b[1]) - valueOf(metric, a[1]));
   }, [report, byAgent, metric]);
+  // A picked model that this range never used is no filter: the page would read $0.
+  const model = models.some(([m]) => m === pickedModel) ? pickedModel : null;
+  const partsOf = useCallback((parts: Part[]) => byAgent(parts).filter((p) => !model || p.model === model), [byAgent, model]);
   const multi = shownAgents.length > 1;
   // One provider: models in the terracotta rank steps. Several: each model in its provider's
   // colour, lighter for the provider's second and third models.
@@ -1287,7 +1334,14 @@ function UsagePage() {
           </Button>
         </header>
 
-        <AllClearTop limits={limits.limits} error={limits.error} now={now} glance={glance} />
+        <AllClearTop
+          limits={limits.limits}
+          error={limits.error}
+          now={now}
+          glance={glance}
+          onRange={setRange}
+          onModel={glance?.top && models.some(([m]) => m === glance.top!.model) ? (m) => setModel(m === model ? null : m) : null}
+        />
 
         {error && !report ? (
           <Notice

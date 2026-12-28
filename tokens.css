@@ -221,41 +221,99 @@
 .cu-tile {
   border-radius: var(--cu-r-tile);
   background: var(--cu-tile);
+  transition: background-color var(--cu-calm) ease-out;
+}
+.cu-tile:hover {
+  background: var(--cu-tile-hover);
 }
 .cu-tile[data-state="tight"] {
   background: var(--cu-tight-wash);
+  animation: cu-nudge var(--cu-calm) ease-out backwards;
 }
 .cu-tile[data-state="out"] {
   background: var(--cu-out-wash);
+  animation: cu-nudge-again var(--cu-calm) ease-out backwards;
 }
-/* A window turning tight: its wash fades in with one 2px nudge, once. */
-@keyframes cu-wash {
-  0% {
-    opacity: 0.4;
-    transform: translateX(0);
-  }
+/* A window turning tight or out: one 2px nudge, once. Two names, so going from tight to out nudges again. */
+@keyframes cu-nudge {
   40% {
     transform: translateX(2px);
   }
-  100% {
-    opacity: 1;
-    transform: translateX(0);
+}
+@keyframes cu-nudge-again {
+  40% {
+    transform: translateX(2px);
   }
 }
-.cu-wash {
-  animation: cu-wash var(--cu-calm) ease-out both;
+/* The reset line: how long until, and on hover the exact time. */
+.cu-turn {
+  display: grid;
+  overflow: hidden;
 }
-/* The status sentence fades in when it changes. */
-.cu-status {
-  animation: cu-fade var(--cu-calm) ease-out both;
+.cu-turn > * {
+  grid-area: 1 / 1;
+  transition:
+    translate var(--cu-chip) var(--cu-move-ease),
+    opacity var(--cu-chip) ease-out;
 }
+.cu-turn > :last-child {
+  translate: 0 100%;
+  opacity: 0;
+}
+@media (hover: hover) {
+  .cu-tile:hover .cu-turn > :first-child {
+    translate: 0 -100%;
+    opacity: 0;
+  }
+  .cu-tile:hover .cu-turn > :last-child {
+    translate: 0 0;
+    opacity: 1;
+  }
+}
+
 .cu-chip {
   border-radius: 9999px;
   background: var(--cu-tile);
-  transition: background-color var(--cu-chip) ease-out;
+  transition:
+    background-color var(--cu-chip) ease-out,
+    scale var(--cu-hover) ease-out;
 }
 .cu-chip:hover {
   background: var(--cu-tile-hover);
+}
+button.cu-chip {
+  cursor: pointer;
+}
+button.cu-chip:active {
+  scale: 0.96;
+}
+
+/* Money is being spent right now: the page's one loop. */
+@keyframes cu-live {
+  70%,
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+.cu-live {
+  position: relative;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 9999px;
+  background: var(--cu-accent);
+  vertical-align: 2px;
+}
+.cu-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  opacity: 0.6;
+  animation: cu-live 2s ease-out infinite;
 }
 
 /* ---- controls ---- */
@@ -319,6 +377,16 @@
 }
 .cu-in {
   animation: cu-in var(--cu-in) var(--cu-move-ease) calc(var(--i, 0) * 45ms) backwards;
+}
+@keyframes cu-word {
+  from {
+    opacity: 0;
+    translate: 0 0.45em;
+  }
+}
+.cu-word {
+  display: inline-block;
+  animation: cu-word 520ms var(--cu-move-ease) calc(var(--i) * 60ms) backwards;
 }
 @keyframes cu-grow {
   from {
