@@ -146,7 +146,6 @@
   --cu-r-row: 16px;
   --cu-calm: 300ms;
   --cu-chip: 200ms;
-  --cu-draw: 300ms;
   --cu-hover: var(--cu-chip);
 }
 :root {
@@ -318,6 +317,9 @@
     translate: 0 14px;
   }
 }
+.cu-in {
+  animation: cu-in var(--cu-in) var(--cu-move-ease) calc(var(--i, 0) * 45ms) backwards;
+}
 @keyframes cu-grow {
   from {
     clip-path: inset(0 100% 0 0 round 9999px);
@@ -326,6 +328,23 @@
     clip-path: inset(0 0 0 0 round 9999px);
   }
 }
+.cu-grow {
+  animation: cu-grow 700ms var(--cu-move-ease) backwards;
+}
+@keyframes cu-pop {
+  from {
+    opacity: 0;
+    scale: 0.2;
+  }
+}
+.cu-pop {
+  animation: cu-pop 260ms var(--cu-move-ease) calc(var(--i, 0) * 14ms) backwards;
+}
+[data-wait] :is(.cu-in, .cu-word, .cu-grow, .cu-pop, .cu-draw, .cu-draw-area) {
+  animation-play-state: paused;
+}
+
+/* A tab's content comes in from the side its tab is on. */
 @keyframes cu-tab {
   from {
     opacity: 0;

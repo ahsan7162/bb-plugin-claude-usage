@@ -1,6 +1,6 @@
 // The page's motion. tokens.css holds the CSS side of the same values; under reduced motion every change is instant.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties, RefObject } from "react";
+import type { CSSProperties, ReactNode, Ref, RefObject } from "react";
 import { glyphsOf, unitOf } from "./digits";
 
 const MOVE_MS = 420;
@@ -151,6 +151,33 @@ export function useGlide<T extends HTMLElement>(rows: unknown) {
     return () => sizes.disconnect();
   }, [rows]);
   return ref;
+}
+
+/** A page section whose entrances (tokens.css: cu-in, cu-grow, cu-pop, cu-draw) wait until it is scrolled into view. */
+export function Section({ label, className, ref, children }: { label: string; className?: string; ref?: RefObject<HTMLElement | null>; children: ReactNode }) {
+  const own = useRef<HTMLElement>(null);
+  const el = ref ?? own;
+  useLayoutEffect(() => {
+    const section = el.current;
+    if (!section || reducedMotion()) return;
+    section.dataset.wait = "";
+    // 48px is the page's bottom padding: the last section always gets that far, however short it is.
+    const seen = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+        delete section.dataset.wait;
+        seen.disconnect();
+      },
+      { root: section.closest(".cu-scroll"), rootMargin: "0px 0px -47px 0px" },
+    );
+    seen.observe(section);
+    return () => seen.disconnect();
+  }, [el]);
+  return (
+    <section ref={el as Ref<HTMLElement>} aria-label={label} className={className}>
+      {children}
+    </section>
+  );
 }
 
 /** Sticks the page's bar while it fits on one row. --cu-bar tells everything below how much of the top it covers. */

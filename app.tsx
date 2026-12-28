@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { Digits, FOLD_MS, nth, reducedMotion, scrollBehavior, useGlide, usePresence, useStickyBar, useTween } from "./motion";
+import { Digits, FOLD_MS, nth, reducedMotion, scrollBehavior, Section, useGlide, usePresence, useStickyBar, useTween } from "./motion";
 import "./tokens.css";
 
 type Report = { generatedAt: number; days: { date: string; parts: Part[] }[]; sessions: Session[]; prices: Record<string, Price> };
@@ -78,8 +78,8 @@ const providerColor = (agent: string) => `var(--cu-p-${PROVIDER_COLORED.has(agen
 const agentName = (agent: string) => AGENT_LABEL[agent] ?? agent.charAt(0).toUpperCase() + agent.slice(1);
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-// Kept across visits to other pages.
-const remembered = { range: "30d" as Range, metric: "cost" as Metric, tab: "sessions" as Tab };
+// Kept across visits to other pages. `seen`: the figures have counted up once.
+const remembered = { range: "30d" as Range, metric: "cost" as Metric, tab: "sessions" as Tab, seen: false };
 
 // ---- formatting --------------------------------------------------------------
 
@@ -357,7 +357,7 @@ function ProviderPicker({ detected, shown, onChange, shareOf }: { detected: stri
                   style={on ? { background: providerColor(a) } : undefined}
                   aria-hidden
                 >
-                  <Menu.ItemIndicator>
+                  <Menu.ItemIndicator className="cu-pop">
                     <Icon name="Check" className="size-3" />
                   </Menu.ItemIndicator>
                 </span>
@@ -710,7 +710,7 @@ function TypeBar({ totals, metric }: { totals: Totals; metric: Metric }) {
   if (sum <= 0) return null;
   return (
     <div className="space-y-3">
-      <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full">
+      <div className="cu-grow flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full">
         {parts
           .filter((p) => p.value > 0)
           .map((p) => (
@@ -1051,11 +1051,13 @@ function ModelsList({ models, metric, colorOf, selected, onSelect }: { models: [
 
 // ---- page -------------------------------------------------------------------------------
 
-function Stat({ label, value, note }: { label: string; value: ReactNode; note?: string }) {
+function Stat({ label, value, note, i }: { label: string; value: string; note?: string; i: number }) {
   return (
-    <div className="min-w-0">
+    <div className="cu-in min-w-0" style={nth(i)}>
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="cu-num mt-1 truncate text-lg font-medium text-foreground">{value}</div>
+      <div className="mt-1 truncate text-lg font-medium text-foreground">
+        <Digits text={value} />
+      </div>
       {note ? <div className="text-xs text-muted-foreground">{note}</div> : null}
     </div>
   );
@@ -1096,6 +1098,13 @@ function UsagePage() {
   const scroller = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLElement>(null);
   useStickyBar(scroller, bar);
+
+  // Figures count up from zero on the first visit only.
+  const first = useRef(!remembered.seen).current;
+  const ready = report !== null && limits.limits !== null;
+  useEffect(() => {
+    if (ready) remembered.seen = true;
+  }, [ready]);
 
   useEffect(() => {
     remembered.range = range;
@@ -1221,7 +1230,7 @@ function UsagePage() {
 
   return (
     <div ref={scroller} className="cu-scroll h-full min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-      <div className="cu-ac cu-groups mx-auto box-border w-full max-w-5xl space-y-10 px-4 pb-12 md:px-8">
+      <div className="cu-ac cu-groups mx-auto box-border w-full max-w-5xl space-y-10 px-4 pb-12 md:px-8" data-first={first ? "" : undefined}>
         <header ref={bar} className="cu-top -mx-4 mb-7 flex flex-wrap items-center gap-2 px-4 pb-3 pt-4 md:-mx-8 md:px-8 md:pt-6">
           <div className="relative flex-auto">
             <h1 className="cu-title text-base font-medium text-foreground">Usage Explorer</h1>
@@ -1297,11 +1306,10 @@ function UsagePage() {
           <Notice>No usage in {RANGE_LABEL[reportRange].toLowerCase()}. ccusage reads local logs from Claude Code, Codex, Gemini CLI, OpenCode and the other agent CLIs it supports.</Notice>
         ) : (
           <div className="cu-groups space-y-10">
-
-            <section aria-label="Overview" className="grid gap-8 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <Section label="Overview" className="grid gap-8 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <div className="min-w-0 space-y-4">
-                <div>
-                  <div className="cu-num text-[40px] font-bold tracking-[-0.03em] text-foreground">
+                <div className="cu-in">
+                  <div className="text-[40px] font-bold tracking-[-0.03em] text-foreground">
                     <Digits text={fmtMetric(metric, hero)} />
                   </div>
                   <div className="mt-1 text-sm text-muted-foreground">
@@ -1313,7 +1321,7 @@ function UsagePage() {
                   <button
                     type="button"
                     onClick={() => setModel(null)}
-                    className="cu-hover inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-state-hover"
+                    className="cu-in cu-hover inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-state-hover"
                   >
                     <span className="font-mono">{model}</span>
                     <Icon name="X" className="size-3" />
@@ -1352,29 +1360,29 @@ function UsagePage() {
                 </div>
                 {points.length > 1 ? <TrendChart points={points} metric={metric} series={series} /> : <Notice>One day in range. Pick a longer range to see the trend.</Notice>}
               </div>
-            </section>
+            </Section>
 
-            <section aria-label="Totals" className="grid grid-cols-2 gap-6 md:grid-cols-5">
-              <Stat label="Processed tokens" value={<Digits text={fmtTokens(tokensOf(totals))} />} />
-              <Stat label="Cached input" value={<Digits text={fmtTokens(totals.cacheRead)} />} />
-              <Stat label="Uncached input" value={<Digits text={fmtTokens(totals.input)} />} />
-              <Stat label="Output" value={<Digits text={fmtTokens(totals.output)} />} />
-              <Stat label="Cache savings" value={<Digits text={fmtCost(totals.split.saved)} />} note="vs uncached input" />
-            </section>
+            <Section label="Totals" className="grid grid-cols-2 gap-6 md:grid-cols-5">
+              <Stat i={0} label="Processed tokens" value={fmtTokens(tokensOf(totals))} />
+              <Stat i={1} label="Cached input" value={fmtTokens(totals.cacheRead)} />
+              <Stat i={2} label="Uncached input" value={fmtTokens(totals.input)} />
+              <Stat i={3} label="Output" value={fmtTokens(totals.output)} />
+              <Stat i={4} label="Cache savings" value={fmtCost(totals.split.saved)} note="vs uncached input" />
+            </Section>
 
-            <section aria-label="By type">
+            <Section label="By type">
               <SectionTitle>{metric === "cost" ? "Cost by type" : "Tokens by type"}</SectionTitle>
               <TypeBar totals={totals} metric={metric} />
-            </section>
+            </Section>
 
             {points.length >= 14 ? (
-              <section aria-label="Activity">
+              <Section label="Activity">
                 <SectionTitle>Activity</SectionTitle>
                 <Heatmap points={points} metric={metric} onPick={pickDay} />
-              </section>
+              </Section>
             ) : null}
 
-            <section ref={breakdown} aria-label="Breakdown" className="cu-breakdown">
+            <Section ref={breakdown} label="Breakdown" className="cu-breakdown">
               <SectionTitle
                 className="cu-tabs"
                 aside={
@@ -1401,7 +1409,7 @@ function UsagePage() {
                   <ModelsList models={models} metric={metric} colorOf={colorOf} selected={model} onSelect={setModel} />
                 )}
               </div>
-            </section>
+            </Section>
           </div>
         )}
       </div>
