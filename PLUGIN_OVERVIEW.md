@@ -6,7 +6,8 @@
   tells you whether there is room for a big task now, or whether to ease off for the rest of
   the week. The live burn rate and the cost of the current 5-hour block sit beside it.
 - **Spend by day.** A daily cost or token chart for today, 7, 30 or 90 days, or all time, with
-  a hover readout, and an activity calendar where a click opens that day.
+  a hover readout, and an activity calendar. Point at a day on one and it is marked on the other;
+  click it to open that day.
 - **Spend by session.** Every session with its title and project, cost and tokens, sorted by
   cost or recency and searchable. Open one to see its models and its cost by token type; a
   bb thread's own session opens its thread.
@@ -17,6 +18,9 @@
   each provider gets its own colour: one line per provider on the daily chart, and its models in
   that colour in every breakdown. Providers with no usage in the range are listed, and your
   choice is remembered.
+- **A page that moves with you.** Digits roll to their new values, rows glide when you sort, and
+  sections come alive as you scroll. The controls and your total stay in reach at the top. All of
+  it is instant if your system asks for reduced motion.
 - **Totals that add up.** Processed, cached and uncached input, output, and what caching saved,
   with the cost split into input, cache writes, cache reads and output.
 

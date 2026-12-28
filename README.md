@@ -48,6 +48,8 @@ bb plugin logs claude-usage
 - `server.ts`: runs ccusage, reads titles, fetches limits; the `report` and `limits` RPCs.
 - `contract.ts`: the RPC contract shared with the page.
 - `app.tsx` + `tokens.css`: the page at `/plugins/claude-usage/usage`.
+- `motion.tsx` + `digits.ts`: how it moves (rolling digits, gliding rows, sections arriving, the
+  sticky bar). `MASTER.md` has the design rules and every duration.
 
 ## Limits
 

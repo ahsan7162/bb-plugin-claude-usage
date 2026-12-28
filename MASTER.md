@@ -13,8 +13,24 @@ window that needs attention; airy spacing (48px between groups); flat pill-shape
 
 **Interaction.** Calm motion (200-300ms ease-out): the status sentence fades in when it changes;
 a window that turns tight fades its wash in over 300ms with one 2px nudge, once; chips darken on
-hover in 200ms; no scroll effects, nothing loops. The earlier polish thesis stays inside this
-range: numbers roll and the trend line reshapes in 280ms on `cubic-bezier(0.2, 0, 0, 1)`.
+hover in 200ms. (Its "no scroll effects, nothing loops" ended with the motion amendment below.)
+
+**Motion amendment (user, 2026-12-28):** "maintain the looks but raise the bar in animations,
+scrolling, micro interactivity." At rest the page looks as it did: same layout, type, colour and
+shape. What changed is how it moves:
+
+- **Everything that changes travels.** Digits roll in their own columns, bars slide to their new
+  share, rows glide to their new place, details open by height, and a control's pill slides to
+  the option you pick. Nothing jumps.
+- **Scrolling is part of the page.** The control bar stays; the big sentence sinks away under it
+  and the page's figure takes the title's place, which is also the way back to the top. The
+  breakdown's tabs stay under the bar. Sections arrive once, when they come on screen; rows rise
+  in as they are scrolled up. A row that is fully on screen is always complete.
+- **Pointing connects.** A day pointed at on the calendar is marked on the chart, and the other way
+  round. A provider's name brings its line forward. A type of cost brings its segment forward.
+- **One loop:** the dot in the "right now" chip, only while money is being spent. (Loading states
+  pulse and spin while they load.)
+- **Figures count up from zero once** per app start. After that they are readable at once.
 
 **Allowed patterns:** the large status sentence, colour only as state, pill chips, the single
 nudge when a window turns tight, rolling numbers, tabular figures, the activity heatmap, and
@@ -113,26 +129,40 @@ popover surface and shadow, because they float above the page.
 
 ## Motion
 
+The curve is `cubic-bezier(0.2, 0, 0, 1)` (`--cu-move-ease`) wherever something travels, ease-out for fades.
+
 | Token | Value | Use |
 |---|---|---|
-| `--cu-calm` | 300ms ease-out | status sentence fade, state wash fade |
-| `--cu-nudge` | 2px, inside the 300ms wash, once | a window turning tight |
-| `--cu-chip` | 200ms ease-out | chip and row hover |
-| `--cu-move` | 280ms `cubic-bezier(0.2, 0, 0, 1)` | rolling numbers, trend line reshape |
-| `--cu-draw` | 300ms ease-out | trend line drawing in when the days change |
-| `--cu-detail` / `--cu-detail-out` | 200ms ease-out / 120ms ease-in | row details |
-| `--cu-menu-in` / `--cu-menu-out` | 160ms ease-out / 120ms ease-in | provider menu |
-| `--cu-cross` | 90ms ease-out | chart crosshair |
+| `--cu-hover` / `--cu-chip` | 200ms | hover on chips, tiles, rows; dimming; the reset line turning to the exact time |
+| `--cu-cross` | 90ms | chart crosshair |
+| `--cu-fold` | 260ms | row details opening and closing, the chevron |
+| `--cu-tab` | 260ms, 32px | a tab's content, from the side its tab is on |
+| `--cu-calm` | 300ms | state wash, a figure changing unit; the 2px nudge of a window turning tight, once |
+| `--cu-in` | 420ms, 14px, 45ms apart | tiles, chips and figures arriving |
+| `--cu-move` | 420ms | bars, trend line reshape |
+| `--cu-roll` | 620ms, 18ms per column | digits |
+| `--cu-draw` | 900ms | trend line drawing in when the days change |
+| `--cu-menu-in` / `--cu-menu-out` | 160ms / 120ms | provider menu |
+| control pill | 220ms leading edge, 380ms trailing edge | segmented controls |
+| rows gliding | 380ms, 240px at most | sort, search, measure, range |
 
-Under `prefers-reduced-motion: reduce` every one of these is instant.
+Scroll-linked (no duration, they follow the scroll): sentence out over 20 to 170px, title to figure
+over 110 to 190px, a row in over its first 52px, its bar by 76px. Where the browser has no scroll
+timelines, the title stays and rows are simply there.
+
+Under `prefers-reduced-motion: reduce` all of it is instant. The title still gives way to the
+figure, without moving.
 
 ## Components
 
 - **Window tile**: 28px radius, `--cu-tile` ground, or the state wash; label (meta), figure,
   verdict (body), projection line (meta), block cost on the Session tile (meta), "Resets in" (meta). Text on a wash stays bb ink: red ink on the red wash is
   4.1:1 in the light theme, under 4.5.
-- **Chip**: pill, `--cu-tile` ground, body text, `--cu-tile-hover` on hover.
+- **Chip**: pill, `--cu-tile` ground, body text, `--cu-tile-hover` on hover. Today and this week set
+  the range, the top model filters the page; the burn rate is a plain chip with the live dot.
+- **Bar**: the header, stuck to the top while it fits on one row (a narrow pane scrolls it away and
+  keeps only the breakdown's tabs). bb's ground, a 12px soft edge below, no line.
 - **Segmented control**: pill track in `--cu-tile`, the selected option a pill in bb's ground with ink.
 - **Row**: 16px radius, transparent, `--cu-tile` on hover and while open; 4px between rows.
 - **States** on every control: default, hover (`--cu-tile-hover`), focus (bb's ring), active
-  (`scale(0.98)`), disabled (50% opacity).
+  (`scale(0.96)`), disabled (50% opacity).
