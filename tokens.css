@@ -425,6 +425,13 @@ button.cu-chip:active {
 
 /* ---- pointing ---- */
 
+.cu-dim {
+  transition: opacity var(--cu-chip) ease-out;
+}
+.cu-dim[data-dim] {
+  opacity: 0.25;
+}
+/* Bars follow their value when the measure, the range or a filter changes. */
 .cu-bar {
   transition:
     width var(--cu-move) var(--cu-move-ease),
@@ -432,6 +439,21 @@ button.cu-chip:active {
     opacity var(--cu-chip) ease-out;
 }
 /* The calendar's ring glides to the day the pointer is on, there or on the chart. */
+.cu-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  outline: 2px solid var(--foreground);
+  outline-offset: 1px;
+  pointer-events: none;
+  transition:
+    transform var(--cu-hover) var(--cu-move-ease),
+    opacity var(--cu-hover) ease-out;
+}
+/* Another range is being read: the old figures step back until the new ones roll in. A cached range is back before this starts. */
 .cu-ac .cu-list > li > button:hover .cu-chevron {
   translate: 0 2px;
 }

@@ -1,7 +1,8 @@
 // The page's motion. tokens.css holds the CSS side of the same values; under reduced motion every change is instant.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, ReactNode, Ref, RefObject } from "react";
 import { glyphsOf, unitOf } from "./digits";
+import { cn } from "@/lib/utils";
 
 const MOVE_MS = 420;
 /** Row details opening and closing (--cu-fold). */
@@ -196,4 +197,32 @@ export function useStickyBar(scroller: RefObject<HTMLElement | null>, bar: RefOb
     sizes.observe(el);
     return () => sizes.disconnect();
   }, [scroller, bar]);
+}
+
+// ---- what the pointer is on -------------------------------------------------------
+// Shared by the chart, the calendar and the provider names, without re-rendering the page.
+
+type Pointed = { day: string | null; agent: string | null };
+let pointed: Pointed = { day: null, agent: null };
+const watchers = new Set<() => void>();
+export function point(next: Partial<Pointed>) {
+  pointed = { ...pointed, ...next };
+  watchers.forEach((tell) => tell());
+}
+const watch = (tell: () => void) => {
+  watchers.add(tell);
+  return () => void watchers.delete(tell);
+};
+export const usePointed = <K extends keyof Pointed>(key: K) => useSyncExternalStore(watch, () => pointed[key]);
+
+/** A provider's name on the page: pointing at it dims the other providers, here and in the chart. */
+export function Provider({ agent, as: As, className, style, children }: { agent: string; as: "li" | "span"; className?: string; style?: CSSProperties; children: ReactNode }) {
+  const now = usePointed("agent");
+  // Gone from the page while pointed at: nobody would let go of it.
+  useEffect(() => () => void (pointed.agent === agent && point({ agent: null })), [agent]);
+  return (
+    <As className={cn("cu-dim", className)} style={style} data-dim={now !== null && now !== agent ? "" : undefined} onPointerEnter={() => point({ agent })} onPointerLeave={() => point({ agent: null })}>
+      {children}
+    </As>
+  );
 }

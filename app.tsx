@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { Digits, FOLD_MS, nth, reducedMotion, scrollBehavior, Section, useGlide, usePresence, useStickyBar, useTween } from "./motion";
+import { Digits, FOLD_MS, nth, point, Provider, reducedMotion, scrollBehavior, Section, useGlide, usePointed, usePresence, useStickyBar, useTween } from "./motion";
 import "./tokens.css";
 
 type Report = { generatedAt: number; days: { date: string; parts: Part[] }[]; sessions: Session[]; prices: Record<string, Price> };
@@ -613,11 +613,16 @@ function niceStep(raw: number): number {
 type Point = { date: string; value: number; top: string | null; by: Record<string, number> };
 type Series = { agent: string; color: string };
 
-/** One line for the total, or one line per provider when `series` holds several. */
-function TrendChart({ points, metric, series }: { points: Point[]; metric: Metric; series: Series[] }) {
+/** One line for the total, or one line per provider when `series` holds several. A click opens the day under the pointer. */
+function TrendChart({ points, metric, series, onPick }: { points: Point[]; metric: Metric; series: Series[]; onPick: (date: string) => void }) {
   const multi = series.length > 1;
   const [ref, width] = useWidth<HTMLDivElement>();
-  const [hover, setHover] = useState<number | null>(null);
+  // The crosshair also follows a day pointed at on the calendar; the tooltip is for the pointer here.
+  const day = usePointed("day");
+  const agent = usePointed("agent");
+  const [own, setOwn] = useState(false);
+  const found = day === null ? -1 : points.findIndex((p) => p.date === day);
+  const hover = found < 0 ? null : found;
   const height = 220;
   const pad = { top: 12, right: 8, bottom: 24, left: 52 };
   const innerW = Math.max(0, width - pad.left - pad.right);
@@ -644,12 +649,26 @@ function TrendChart({ points, metric, series }: { points: Point[]; metric: Metri
     if (points.length === 0 || innerW <= 0) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const rel = (event.clientX - rect.left - pad.left) / innerW;
-    setHover(Math.min(points.length - 1, Math.max(0, Math.round(rel * (points.length - 1)))));
+    const date = points[Math.min(points.length - 1, Math.max(0, Math.round(rel * (points.length - 1))))]!.date;
+    setOwn(true);
+    if (date !== day) point({ day: date });
   };
   return (
     <div ref={ref} className="relative w-full" style={{ height }}>
       {width > 0 ? (
-        <svg width={width} height={height} className="block touch-none select-none" onPointerMove={onMove} onPointerLeave={() => setHover(null)} role="img" aria-label={`Daily ${metric} chart`}>
+        <svg
+          width={width}
+          height={height}
+          className={cn("block touch-none select-none", own && h && h.value > 0 && "cursor-pointer")}
+          onPointerMove={onMove}
+          onPointerLeave={() => {
+            setOwn(false);
+            point({ day: null });
+          }}
+          onClick={() => h && h.value > 0 && onPick(h.date)}
+          role="img"
+          aria-label={`Daily ${metric} chart`}
+        >
           <defs>
             <linearGradient id="cu-area" x1="0" x2="0" y1="0" y2="1">
               <stop offset="0%" style={{ stopColor: "var(--cu-line)", stopOpacity: 0.22 }} />
@@ -678,17 +697,9 @@ function TrendChart({ points, metric, series }: { points: Point[]; metric: Metri
           <g key={`${drawKey}:${multi}`}>
             {!multi && area ? <path d={area} fill="url(#cu-area)" className="cu-draw-area" /> : null}
             {lines.map((s, k) => (
-              <path
-                key={s?.agent ?? "total"}
-                d={pathOf(k)}
-                pathLength={1}
-                fill="none"
-                strokeWidth={1.75}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-                className="cu-draw"
-                style={{ stroke: s ? s.color : "var(--cu-line)" }}
-              />
+              <g key={s?.agent ?? "total"} className="cu-dim" data-dim={agent !== null && s !== null && s.agent !== agent ? "" : undefined}>
+                <path d={pathOf(k)} pathLength={1} fill="none" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" className="cu-draw" style={{ stroke: s ? s.color : "var(--cu-line)" }} />
+              </g>
             ))}
           </g>
           {h && hover !== null ? (
@@ -709,7 +720,7 @@ function TrendChart({ points, metric, series }: { points: Point[]; metric: Metri
           ) : null}
         </svg>
       ) : null}
-      {h && hover !== null ? (
+      {own && h && hover !== null ? (
         <div
           className="cu-cross pointer-events-none absolute left-0 top-0 z-10 min-w-36 rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-md"
           style={{ transform: `translateX(${Math.min(Math.max(0, x(hover) - 72), Math.max(0, width - 150))}px)` }}
@@ -752,6 +763,8 @@ function TypeBar({ totals, metric }: { totals: Totals; metric: Metric }) {
           { label: "Output", value: totals.output, color: "var(--cu-t-output)" },
         ];
   const sum = parts.reduce((s, p) => s + p.value, 0);
+  const [on, setOn] = useState<string | null>(null);
+  const pointing = (label: string) => ({ "data-dim": on !== null && on !== label ? "" : undefined, onPointerEnter: () => setOn(label), onPointerLeave: () => setOn(null) });
   if (sum <= 0) return null;
   return (
     <div className="space-y-3">
@@ -759,12 +772,12 @@ function TypeBar({ totals, metric }: { totals: Totals; metric: Metric }) {
         {parts
           .filter((p) => p.value > 0)
           .map((p) => (
-            <div key={p.label} className="h-full first:rounded-l-full last:rounded-r-full" style={{ flexGrow: p.value / sum, flexBasis: 0, minWidth: 3, background: p.color }} title={`${p.label}: ${fmtMetric(metric, p.value)}`} />
+            <div key={p.label} {...pointing(p.label)} className="cu-bar cu-dim h-full first:rounded-l-full last:rounded-r-full" style={{ flexGrow: p.value / sum, flexBasis: 0, minWidth: 3, background: p.color }} />
           ))}
       </div>
       <dl className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs">
         {parts.map((p) => (
-          <div key={p.label} className="flex items-center gap-1.5">
+          <div key={p.label} {...pointing(p.label)} className="cu-dim flex items-center gap-1.5">
             <span className="size-2 rounded-[3px]" style={{ background: p.color }} aria-hidden />
             <dt className="text-muted-foreground">{p.label}</dt>
             <dd className="cu-num text-foreground">
@@ -779,8 +792,31 @@ function TypeBar({ totals, metric }: { totals: Totals; metric: Metric }) {
 
 // ---- calendar heatmap -----------------------------------------------------------------
 
+/** The day the pointer is on, in words, in place of the calendar's summary. */
+function HeatReadout({ points, metric, rest }: { points: Point[]; metric: Metric; rest: string }) {
+  const day = usePointed("day");
+  const p = day === null ? undefined : points.find((q) => q.date === day);
+  return <span className="cu-num min-w-0 truncate">{p ? `${dayLabel(p.date)}: ${p.value > 0 ? fmtMetric(metric, p.value) : "no usage"}${p.value > 0 && p.top ? `, mostly ${p.top}` : ""}` : rest}</span>;
+}
+
+/** Rings the day the pointer is on, there or on the chart. */
+function HeatRing({ points, firstDow }: { points: Point[]; firstDow: number }) {
+  const day = usePointed("day");
+  const last = useRef(0);
+  const i = day === null ? -1 : points.findIndex((p) => p.date === day);
+  if (i >= 0) last.current = i;
+  const at = last.current + firstDow;
+  return <span aria-hidden className="cu-ring" style={{ transform: `translate(${Math.floor(at / 7) * 15}px, ${(at % 7) * 15}px)`, opacity: i < 0 ? 0 : 1 }} />;
+}
+
 function Heatmap({ points, metric, onPick }: { points: Point[]; metric: Metric; onPick: (date: string) => void }) {
   const shown = points.slice(-371); // at most 53 weeks
+  const box = useRef<HTMLDivElement>(null);
+  const first = shown[0]?.date;
+  // Starts at the newest week when the calendar is wider than the page.
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollLeft = box.current.scrollWidth;
+  }, [first]);
   if (shown.length < 14) return null;
   const firstDow = (new Date(`${shown[0]!.date}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
   const values = shown.map((p) => p.value).filter((v) => v > 0).sort((a, b) => a - b);
@@ -789,31 +825,46 @@ function Heatmap({ points, metric, onPick }: { points: Point[]; metric: Metric; 
   const level = (v: number) => (v <= 0 ? 0 : v <= cuts[0]! ? 1 : v <= cuts[1]! ? 2 : v <= cuts[2]! ? 3 : 4);
   const weeks = Math.ceil((shown.length + firstDow) / 7);
   const active = shown.filter((p) => p.value > 0).length;
+  const pointAt = (target: EventTarget) => {
+    const day = (target as HTMLElement).dataset.date;
+    if (day) point({ day });
+  };
   return (
     <div className="space-y-2">
-      <div className="overflow-x-auto pb-1">
-        <div className="grid w-max grid-flow-col gap-[3px]" style={{ gridTemplateRows: "repeat(7, 12px)", gridTemplateColumns: `repeat(${weeks}, 12px)` }}>
+      {/* The padding gives the ring room inside the scrolling box; the margin takes it back. */}
+      <div ref={box} className="-mx-1 -mt-1 overflow-x-auto px-1 pb-1 pt-1">
+        <div
+          className="relative grid w-max grid-flow-col gap-[3px]"
+          style={{ gridTemplateRows: "repeat(7, 12px)", gridTemplateColumns: `repeat(${weeks}, 12px)` }}
+          onPointerOver={(e) => pointAt(e.target)}
+          onPointerLeave={() => point({ day: null })}
+          onFocus={(e) => pointAt(e.target)}
+          onBlur={() => point({ day: null })}
+        >
           {Array.from({ length: firstDow }, (_, i) => (
             <div key={`pad${i}`} />
           ))}
-          {shown.map((p) => (
-            <button
-              key={p.date}
-              type="button"
-              onClick={() => onPick(p.date)}
-              title={`${dayLabel(p.date)}: ${fmtMetric(metric, p.value)}`}
-              aria-label={`${dayLabel(p.date)}: ${fmtMetric(metric, p.value)}`}
-              className="cu-hover size-3 rounded-[3px] outline-none transition-transform hover:scale-125 focus-visible:ring-2 focus-visible:ring-ring"
-              style={{ background: `var(--cu-h${level(p.value)})` }}
-            />
-          ))}
+          {shown.map((p, i) => {
+            const at = i + firstDow;
+            return (
+              <button
+                key={p.date}
+                type="button"
+                data-date={p.date}
+                aria-disabled={p.value <= 0 || undefined}
+                onClick={() => p.value > 0 && onPick(p.date)}
+                aria-label={`${dayLabel(p.date)}: ${fmtMetric(metric, p.value)}`}
+                className={cn("cu-hover cu-pop size-3 rounded-[3px] outline-none transition-transform hover:scale-125 focus-visible:ring-2 focus-visible:ring-ring", p.value <= 0 && "cursor-default")}
+                style={{ background: `var(--cu-h${level(p.value)})`, ...nth(((Math.floor(at / 7) + (at % 7)) / (weeks + 6)) * Math.min(40, weeks + 6)) }}
+              />
+            );
+          })}
+          <HeatRing points={shown} firstDow={firstDow} />
         </div>
       </div>
-      <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span>
-          Active on {active} of {shown.length} days
-        </span>
-        <span className="flex items-center gap-1" aria-hidden>
+      <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+        <HeatReadout points={shown} metric={metric} rest={`Active on ${active} of ${shown.length} days`} />
+        <span className="flex shrink-0 items-center gap-1" aria-hidden>
           Less
           {[0, 1, 2, 3, 4].map((l) => (
             <span key={l} className="size-2.5 rounded-[2px]" style={{ background: `var(--cu-h${l})` }} />
@@ -1143,6 +1194,7 @@ function UsagePage() {
   const scroller = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLElement>(null);
   useStickyBar(scroller, bar);
+  useEffect(() => () => point({ day: null, agent: null }), []);
 
   // Figures count up from zero on the first visit only.
   const first = useRef(!remembered.seen).current;
@@ -1382,10 +1434,10 @@ function UsagePage() {
                   </button>
                 ) : null}
                 <ul className="space-y-2.5">
-                  {shownAgents.map((a) => {
+                  {shownAgents.map((a, i) => {
                     const t = totalOf(report.sessions.filter((s) => s.agent === a).flatMap((s) => partsOf(s.parts)));
                     return (
-                      <li key={a} className="flex items-baseline justify-between gap-3 text-sm">
+                      <Provider key={a} as="li" agent={a} className="cu-in flex items-baseline justify-between gap-3 text-sm" style={nth(i + 1)}>
                         <span className="flex items-center gap-2 text-foreground">
                           {multi ? <span className="size-2 rounded-full" style={{ background: providerColor(a) }} aria-hidden /> : null}
                           {agentName(a)}
@@ -1393,7 +1445,7 @@ function UsagePage() {
                         <span className="cu-num text-muted-foreground">
                           {hero > 0 ? pct1.format(valueOf(metric, t) / hero) : "0%"} of {metric}
                         </span>
-                      </li>
+                      </Provider>
                     );
                   })}
                 </ul>
@@ -1406,13 +1458,13 @@ function UsagePage() {
                 <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-foreground">
                   <span className="mr-auto">{metric === "cost" ? "Daily cost" : "Daily tokens"}</span>
                   {series.map((se) => (
-                    <span key={se.agent} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Provider key={se.agent} as="span" agent={se.agent} className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <span className="h-0.5 w-3 rounded-full" style={{ background: se.color }} aria-hidden />
                       {agentName(se.agent)}
-                    </span>
+                    </Provider>
                   ))}
                 </div>
-                {points.length > 1 ? <TrendChart points={points} metric={metric} series={series} /> : <Notice>One day in range. Pick a longer range to see the trend.</Notice>}
+                {points.length > 1 ? <TrendChart points={points} metric={metric} series={series} onPick={pickDay} /> : <Notice>One day in range. Pick a longer range to see the trend.</Notice>}
               </div>
             </Section>
 
