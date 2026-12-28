@@ -1,10 +1,17 @@
 // The page's motion. tokens.css holds the CSS side of the same values; under reduced motion every change is instant.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { glyphsOf, unitOf } from "./digits";
 
 const MOVE_MS = 420;
+/** Row details opening and closing (--cu-fold). */
+export const FOLD_MS = 260;
+const EASE = "cubic-bezier(0.2, 0, 0, 1)";
+
 export const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const scrollBehavior = (): ScrollBehavior => (reducedMotion() ? "auto" : "smooth");
+/** The nth of a group to arrive (tokens.css turns --i into its delay). */
+export const nth = (i: number) => ({ "--i": i }) as CSSProperties;
 
 /** cubic-bezier(x1, y1, x2, y2) as a function of progress, solved by Newton steps. */
 function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
@@ -106,4 +113,42 @@ export function usePresence(open: boolean, exitMs: number): { mounted: boolean; 
   }, [open]);
   const closing = !open && mounted && exitMs > 0;
   return { mounted: open || closing, closing };
+}
+
+/**
+ * Rows marked `data-glide="<id>"` travel to their new place when `rows` changes. Only rows near the
+ * screen move, and one that comes from far away fades in over a short way instead of flying past.
+ */
+export function useGlide<T extends HTMLElement>(rows: unknown) {
+  const ref = useRef<T>(null);
+  const places = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const list = ref.current;
+    if (!list) {
+      places.current = new Map();
+      return;
+    }
+    const items = () => Array.from(list.querySelectorAll<HTMLElement>("[data-glide]"));
+    // offsetTop leaves out transforms, so a row already on its way counts as arrived.
+    const record = () => (places.current = new Map(items().map((el) => [el.dataset.glide!, el.offsetTop])));
+    const before = places.current;
+    const after = record();
+    if (before.size > 0 && !reducedMotion()) {
+      const top = list.getBoundingClientRect().top;
+      for (const el of items()) {
+        const now = after.get(el.dataset.glide!)!;
+        if (top + now < -200 || top + now > innerHeight + 200) continue;
+        const was = before.get(el.dataset.glide!);
+        const dy = was === undefined ? 16 : was - now;
+        if (Math.abs(dy) < 1) continue;
+        const far = was === undefined || Math.abs(dy) > 240;
+        el.animate([{ transform: `translateY(${Math.max(-240, Math.min(240, dy))}px)`, ...(far ? { opacity: 0 } : {}) }, {}], { duration: 380, easing: EASE });
+      }
+    }
+    // A row opening moves the ones below it without a new `rows`.
+    const sizes = new ResizeObserver(record);
+    sizes.observe(list);
+    return () => sizes.disconnect();
+  }, [rows]);
+  return ref;
 }

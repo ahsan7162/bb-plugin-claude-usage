@@ -29,8 +29,6 @@
   --cu-in: 420ms; /* a tile, chip or figure arriving */
   --cu-fold: 260ms; /* row details opening and closing, the chevron turning */
   --cu-tab: 260ms;
-  --cu-detail: 200ms;
-  --cu-detail-out: 120ms;
   --cu-menu-in: 160ms;
   --cu-menu-out: 120ms;
   --cu-cross: 90ms; /* the chart crosshair and its tooltip following the pointer */
@@ -75,29 +73,39 @@
   transition: transform var(--cu-cross) ease-out;
 }
 
-/* Row details: fade down on open, fade out (opacity only) on close; the chevron turns. */
-@keyframes cu-detail-in {
-  from {
+/* Row details open by height, so the rows below glide instead of jumping; the chevron turns. */
+.cu-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--cu-fold) var(--cu-move-ease),
+    opacity var(--cu-fold) ease-out;
+}
+@starting-style {
+  .cu-fold {
+    grid-template-rows: 0fr;
     opacity: 0;
-    transform: translateY(-4px);
   }
 }
-@keyframes cu-detail-out {
-  to {
-    opacity: 0;
-  }
+.cu-fold[data-closing] {
+  grid-template-rows: 0fr;
+  opacity: 0;
 }
-.cu-detail {
-  animation: cu-detail-in var(--cu-detail) ease-out both;
-}
-.cu-detail[data-closing] {
-  animation: cu-detail-out var(--cu-detail-out) ease-in both;
+.cu-fold > * {
+  min-height: 0;
+  overflow: hidden;
 }
 .cu-chevron {
-  transition: transform var(--cu-detail) var(--cu-move-ease);
+  transition:
+    rotate var(--cu-fold) var(--cu-move-ease),
+    translate var(--cu-hover) ease-out;
 }
+[data-state="open"] > .cu-chevron {
+  rotate: 180deg;
+}
+
 .cu-tab {
-  animation: cu-fade var(--cu-detail) ease-out both;
+  animation: cu-fade var(--cu-tab) ease-out both;
 }
 
 /* The provider menu: Radix keeps it mounted until the closing animation ends. */
@@ -314,6 +322,28 @@
     translate: 0 14px;
   }
 }
+.cu-bar {
+  transition:
+    width var(--cu-move) var(--cu-move-ease),
+    flex-grow var(--cu-move) var(--cu-move-ease),
+    opacity var(--cu-chip) ease-out;
+}
+/* The calendar's ring glides to the day the pointer is on, there or on the chart. */
+.cu-ac .cu-list > li > button:hover .cu-chevron {
+  translate: 0 2px;
+}
+
+/* ---- scrolling ---- */
+
+/* The bar and the breakdown's tabs stay in reach. Their ground is the page's, so at rest nothing shows. */
+.cu-row {
+  scroll-margin: calc(var(--cu-bar, 0px) + 44px) 0 16px;
+}
+/* Focus lands on the button: moving up with the keyboard must not stop behind the tabs. */
+.cu-row > button {
+  scroll-margin: inherit;
+}
+/* Shown only while scrolled; where scroll timelines are missing, the title simply stays. */
 @media (prefers-reduced-motion: reduce) {
   .cu-ac :not(.cu-title, .cu-now),
   .cu-ac ::before,

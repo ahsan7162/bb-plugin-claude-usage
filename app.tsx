@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { Digits, usePresence, useTween } from "./motion";
+import { Digits, FOLD_MS, nth, reducedMotion, scrollBehavior, useGlide, usePresence, useTween } from "./motion";
 import "./tokens.css";
 
 type Report = { generatedAt: number; days: { date: string; parts: Part[] }[]; sessions: Session[]; prices: Record<string, Price> };
@@ -309,8 +309,8 @@ function Skeleton({ className }: { className?: string }) {
 /** A thin share line under a row's name, as long as its share of the largest row. */
 function ShareLine({ share, color = "var(--cu-accent)" }: { share: number; color?: string }) {
   return (
-    <div className="mt-1.5 h-[2px] w-full max-w-72 overflow-hidden rounded-full">
-      <div className="h-full rounded-full" style={{ width: `${Math.max(1.5, share * 100)}%`, background: color }} />
+    <div className="cu-fill mt-1.5 h-[2px] w-full max-w-72 overflow-hidden rounded-full">
+      <div className="cu-bar h-full rounded-full" style={{ width: `${Math.max(1.5, share * 100)}%`, background: color }} />
     </div>
   );
 }
@@ -326,7 +326,7 @@ function ProviderPicker({ detected, shown, onChange, shareOf }: { detected: stri
       <Menu.Trigger asChild>
         <Button variant="outline" size="sm" className="cu-pill h-7 gap-1.5 rounded-lg px-2.5 text-xs" aria-label={`Providers: ${label}`}>
           <span className="cu-num">{label}</span>
-          <Icon name="ChevronDown" className="size-3.5 text-muted-foreground" />
+          <Icon name="ChevronDown" className="cu-chevron size-3.5 text-muted-foreground" />
         </Button>
       </Menu.Trigger>
       <Menu.Portal>
@@ -804,38 +804,52 @@ function StackBar({ parts, metric, colorOf, share }: { parts: Part[]; metric: Me
   for (const p of parts) byModel.set(p.model, (byModel.get(p.model) ?? 0) + (metric === "cost" ? p.cost : tokensOf(p)));
   const sum = [...byModel.values()].reduce((s, v) => s + v, 0);
   return (
-    <div className="mt-1.5 flex h-[3px] w-full max-w-72 overflow-hidden rounded-full">
-      <div className="flex h-full gap-px" style={{ width: `${Math.max(1.5, share * 100)}%` }}>
+    <div className="cu-fill mt-1.5 flex h-[3px] w-full max-w-72 overflow-hidden rounded-full">
+      <div className="cu-bar flex h-full gap-px" style={{ width: `${Math.max(1.5, share * 100)}%` }}>
         {[...byModel]
           .sort((a, b) => b[1] - a[1])
           .map(([model, v]) => (
-            <div key={model} className="h-full first:rounded-l-full last:rounded-r-full" style={{ flexGrow: sum > 0 ? v / sum : 1, flexBasis: 0, background: colorOf(model) }} />
+            <div key={model} className="cu-bar h-full first:rounded-l-full last:rounded-r-full" style={{ flexGrow: sum > 0 ? v / sum : 1, flexBasis: 0, background: colorOf(model) }} />
           ))}
       </div>
     </div>
   );
 }
 
-function Row({ open, onToggle, main, value, sub, children, rowRef }: { open: boolean; onToggle: () => void; main: ReactNode; value: ReactNode; sub: ReactNode; children?: ReactNode; rowRef?: React.Ref<HTMLLIElement> }) {
-  const detail = usePresence(open, 120);
+function Row({ id, i, open, onToggle, main, value, sub, unit, snap, children }: { id: string; i: number; open: boolean; onToggle: () => void; main: ReactNode; value: ReactNode; sub: ReactNode; unit: string; snap?: boolean; children: ReactNode }) {
+  const detail = usePresence(open, snap ? 0 : FOLD_MS);
+  const row = useRef<HTMLLIElement>(null);
+  const clicked = useRef(false);
+  // Opened by hand near the bottom edge: once unfolded, the details scroll into view.
+  useEffect(() => {
+    if (!open || !clicked.current) return;
+    clicked.current = false;
+    const timer = setTimeout(() => row.current?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() }), reducedMotion() ? 0 : FOLD_MS);
+    return () => clearTimeout(timer);
+  }, [open]);
   return (
-    <li ref={rowRef} className={cn("cu-hover transition-colors", open && "cu-open bg-state-hover/60")}>
+    <li ref={row} data-glide={id} className={cn("cu-row cu-hover transition-colors", open && "cu-open bg-state-hover/60")} style={nth(i)}>
       <button
         type="button"
-        onClick={onToggle}
+        onClick={() => {
+          clicked.current = !open;
+          onToggle();
+        }}
         aria-expanded={open}
         className="cu-hover flex w-full min-w-0 items-start gap-4 px-4 py-3 text-left outline-none transition-colors hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <div className="min-w-0 flex-1">{main}</div>
-        <div className="shrink-0 text-right">
+        <div key={unit} className="cu-swap shrink-0 text-right">
           <div className="cu-num text-sm text-foreground">{value}</div>
           <div className="cu-num text-xs text-muted-foreground">{sub}</div>
         </div>
-        {children ? <Icon name="ChevronDown" className={cn("cu-chevron mt-0.5 size-4 shrink-0 text-muted-foreground", open && "rotate-180")} aria-hidden /> : null}
+        <Icon name="ChevronDown" className={cn("cu-chevron mt-0.5 size-4 shrink-0 text-muted-foreground", open && "rotate-180")} aria-hidden />
       </button>
-      {detail.mounted && children ? (
-        <div className="cu-detail px-4 pb-4" data-closing={detail.closing ? "" : undefined}>
-          {children}
+      {detail.mounted ? (
+        <div className="cu-fold" data-closing={detail.closing ? "" : undefined}>
+          <div>
+            <div className="px-4 pb-4">{children}</div>
+          </div>
         </div>
       ) : null}
     </li>
@@ -864,6 +878,7 @@ function SessionsList({ sessions, metric, colorOf, partsOf }: { sessions: Sessio
       .sort((a, b) => (sort === "top" ? valueOf(metric, b.t) - valueOf(metric, a.t) : (b.s.lastActivity ?? 0) - (a.s.lastActivity ?? 0)));
   }, [sessions, partsOf, query, sort, metric]);
   const max = Math.max(0, ...rows.map((r) => valueOf(metric, r.t)));
+  const list = useGlide<HTMLUListElement>(rows);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -883,10 +898,13 @@ function SessionsList({ sessions, metric, colorOf, partsOf }: { sessions: Sessio
       {rows.length === 0 ? (
         <Notice>{query ? "No session matches that search." : "No sessions in this range."}</Notice>
       ) : (
-        <ul className="cu-list divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-          {rows.slice(0, shown).map(({ s, parts, t }) => (
+        <ul ref={list} className="cu-list relative divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          {rows.slice(0, shown).map(({ s, parts, t }, i) => (
             <Row
               key={`${s.agent}:${s.id}`}
+              id={`${s.agent}:${s.id}`}
+              i={i}
+              unit={metric}
               open={open === s.id}
               onToggle={() => setOpen(open === s.id ? null : s.id)}
               value={fmtMetric(metric, valueOf(metric, t))}
@@ -934,23 +952,23 @@ function SessionsList({ sessions, metric, colorOf, partsOf }: { sessions: Sessio
   );
 }
 
-function DaysList({ days, metric, colorOf, focus, onFocus }: { days: { date: string; parts: Part[] }[]; metric: Metric; colorOf: (m: string) => string; focus: string | null; onFocus: (d: string | null) => void }) {
+function DaysList({ days, metric, colorOf, focus, picked, onFocus }: { days: { date: string; parts: Part[] }[]; metric: Metric; colorOf: (m: string) => string; focus: string | null; picked: string | null; onFocus: (d: string | null) => void }) {
   const rows = days
     .map((d) => ({ ...d, t: totalOf(d.parts) }))
     .filter((d) => tokensOf(d.t) > 0)
     .reverse();
   const max = Math.max(0, ...rows.map((r) => valueOf(metric, r.t)));
-  const focused = useRef<HTMLLIElement>(null);
-  useEffect(() => {
-    focused.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [focus]);
   if (rows.length === 0) return <Notice>No usage on any day in this range.</Notice>;
   return (
     <ul className="cu-list divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-      {rows.map((d) => (
+      {rows.map((d, i) => (
         <Row
           key={d.date}
-          rowRef={d.date === focus ? focused : undefined}
+          id={d.date}
+          i={i}
+          unit={metric}
+          // The page is scrolling to a picked day: a day folding away above it would move the target.
+          snap={focus !== null && focus === picked}
           open={focus === d.date}
           onToggle={() => onFocus(focus === d.date ? null : d.date)}
           value={fmtMetric(metric, valueOf(metric, d.t))}
@@ -975,6 +993,7 @@ function DaysList({ days, metric, colorOf, focus, onFocus }: { days: { date: str
 function ModelsList({ models, metric, colorOf, selected, onSelect }: { models: [string, Totals][]; metric: Metric; colorOf: (m: string) => string; selected: string | null; onSelect: (m: string | null) => void }) {
   const sum = models.reduce((s, [, t]) => s + valueOf(metric, t), 0);
   const max = Math.max(0, ...models.map(([, t]) => valueOf(metric, t)));
+  const list = useGlide<HTMLUListElement>(models);
   if (models.length === 0) return <Notice>No models in this range.</Notice>;
   return (
     <div className="cu-list overflow-hidden rounded-xl border border-border bg-card">
@@ -985,11 +1004,11 @@ function ModelsList({ models, metric, colorOf, selected, onSelect }: { models: [
         <span className="hidden w-14 text-right sm:block">Share</span>
         <span className="w-16 text-right">Tokens</span>
       </div>
-      <ul className="cu-list divide-y divide-border">
+      <ul ref={list} className="cu-list relative divide-y divide-border">
         {models.map(([model, t], i) => {
           const isSelected = selected === model;
           return (
-            <li key={model}>
+            <li key={model} data-glide={model} className="cu-row" style={nth(i)}>
               <button
                 type="button"
                 aria-pressed={isSelected}
@@ -1059,6 +1078,7 @@ function UsagePage() {
   const [hiddenAgents, setHiddenAgents] = useHiddenAgents();
   const [model, setModel] = useState<string | null>(null);
   const [focusDay, setFocusDay] = useState<string | null>(null);
+  const [picked, setPicked] = useState<{ day: string } | null>(null);
   const { report, reportRange, error, loading, reload } = useReport(range);
   const limits = useLimits();
   const now = useNow();
@@ -1145,8 +1165,14 @@ function UsagePage() {
   const pickDay = (date: string) => {
     setTab("days");
     setFocusDay(date);
-    breakdown.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    setPicked({ day: date });
   };
+  useEffect(() => {
+    if (!picked) return;
+    const row = breakdown.current?.querySelector<HTMLElement>(`[data-glide="${picked.day}"]`);
+    row?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
+    if (!reducedMotion()) row?.animate([{ background: "color-mix(in oklab, var(--cu-accent) 30%, transparent)" }, {}], { duration: 1400, easing: "ease-out" });
+  }, [picked]);
   const glance = useGlance(byAgent);
   const hero = valueOf(metric, totals);
   const agentTotal = (a: string) => totalOf((report?.sessions ?? []).filter((s) => s.agent === a).flatMap((s) => s.parts));
@@ -1312,7 +1338,7 @@ function UsagePage() {
                 {tab === "sessions" ? (
                   <SessionsList sessions={report.sessions} metric={metric} colorOf={colorOf} partsOf={partsOf} />
                 ) : tab === "days" ? (
-                  <DaysList days={days} metric={metric} colorOf={colorOf} focus={focusDay} onFocus={setFocusDay} />
+                  <DaysList days={days} metric={metric} colorOf={colorOf} focus={focusDay} picked={picked?.day ?? null} onFocus={setFocusDay} />
                 ) : (
                   <ModelsList models={models} metric={metric} colorOf={colorOf} selected={model} onSelect={setModel} />
                 )}
