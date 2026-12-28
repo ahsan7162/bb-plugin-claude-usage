@@ -21,12 +21,15 @@
   --cu-h3: color-mix(in oklab, var(--cu-accent) 76%, var(--background));
   --cu-h4: var(--cu-accent);
 
-  /* Motion, from the validated interaction thesis: figures move only to show what changed.
-     The JS tweens in app.tsx (MOVE_MS, moveEase) carry the same two values. */
+  /* Motion (MASTER.md). motion.tsx carries the same curve, --cu-move (MOVE_MS) and --cu-fold (FOLD_MS). */
   --cu-move-ease: cubic-bezier(0.2, 0, 0, 1);
-  --cu-move: 280ms; /* numbers rolling, the trend line reshaping, a meter's value changing */
-  --cu-draw: 480ms; /* the trend line drawing in when the days change */
-  --cu-detail: 200ms; /* row details opening, the chevron turning, a tab's content */
+  --cu-move: 420ms; /* bars and the trend line reshaping */
+  --cu-roll: 620ms; /* a digit rolling to its new value */
+  --cu-draw: 900ms; /* the trend line drawing in when the days change */
+  --cu-in: 420ms; /* a tile, chip or figure arriving */
+  --cu-fold: 260ms; /* row details opening and closing, the chevron turning */
+  --cu-tab: 260ms;
+  --cu-detail: 200ms;
   --cu-detail-out: 120ms;
   --cu-menu-in: 160ms;
   --cu-menu-out: 120ms;
@@ -117,24 +120,6 @@
 }
 .cu-menu[data-state="closed"] {
   animation: cu-menu-out var(--cu-menu-out) ease-in both;
-}
-
-/* Reduced motion: every change is instant. The JS tweens read the same media query. */
-@media (prefers-reduced-motion: reduce) {
-  .cu-draw,
-  .cu-draw-area,
-  .cu-detail,
-  .cu-detail[data-closing],
-  .cu-tab,
-  .cu-menu[data-state="open"],
-  .cu-menu[data-state="closed"] {
-    animation: none;
-  }
-  .cu-cross,
-  .cu-chevron,
-  .cu-hover {
-    transition: none;
-  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -270,14 +255,53 @@
   background: var(--cu-tile-hover);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .cu-wash,
-  .cu-status {
-    animation: none;
+.cu-digits {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+/* Lines of whole pixels: on a fraction (18.57px in the chips) some digits land one pixel high. */
+.cu-digit {
+  position: relative;
+  display: inline-block;
+  line-height: round(down, 1lh, 1px);
+  clip-path: inset(0 -0.2em);
+}
+.cu-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: pre;
+  user-select: none;
+  transform: translateY(calc(var(--d) * -1lh));
+  transition: transform var(--cu-roll) var(--cu-move-ease) calc(var(--i) * 18ms);
+}
+/* The first visit counts up from zero; coming back to the page shows its figures at once. */
+[data-first] [data-wait] .cu-strip {
+  transform: none;
+}
+.cu-swap {
+  display: inline-block;
+  animation: cu-in var(--cu-calm) ease-out backwards;
+}
+
+/* ---- arrivals: play once, held back by [data-wait] until their section is on screen (motion.tsx, Section) ---- */
+
+@keyframes cu-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
   }
-  .cu-chip,
-  .cu-ac .cu-pill,
-  .cu-ac .cu-list > li > button {
-    transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cu-ac :not(.cu-title, .cu-now),
+  .cu-ac ::before,
+  .cu-ac ::after,
+  .cu-menu,
+  .cu-menu * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .cu-ac :is(.cu-title, .cu-now) {
+    translate: none !important;
   }
 }

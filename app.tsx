@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { Digits, usePresence, useTween } from "./motion";
 import "./tokens.css";
 
 type Report = { generatedAt: number; days: { date: string; parts: Part[] }[]; sessions: Session[]; prices: Record<string, Price> };
@@ -108,93 +109,6 @@ function ago(at: number): string {
 
 function dayLabel(date: string, withWeekday = true): string {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", ...(withWeekday ? { weekday: "short" } : {}) });
-}
-
-// ---- motion ---------------------------------------------------------------------
-// From the validated interaction thesis; tokens.css holds the CSS side of the same values.
-
-const MOVE_MS = 280;
-
-/** cubic-bezier(x1, y1, x2, y2) as a function of progress, solved by Newton steps. */
-function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
-  const cx = 3 * x1;
-  const bx = 3 * (x2 - x1) - cx;
-  const ax = 1 - cx - bx;
-  const cy = 3 * y1;
-  const by = 3 * (y2 - y1) - cy;
-  const ay = 1 - cy - by;
-  return (t) => {
-    let u = t;
-    for (let i = 0; i < 8; i++) {
-      const err = ((ax * u + bx) * u + cx) * u - t;
-      const slope = (3 * ax * u + 2 * bx) * u + cx;
-      if (Math.abs(err) < 1e-5 || Math.abs(slope) < 1e-6) break;
-      u -= err / slope;
-    }
-    u = Math.min(1, Math.max(0, u));
-    return ((ay * u + by) * u + cy) * u;
-  };
-}
-const moveEase = cubicBezier(0.2, 0, 0, 1);
-const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/**
- * Numbers that move from their previous values to `target` on the move curve.
- * The first render shows `target` as is; a change of length (or `snapKey`) jumps.
- */
-function useTween(target: number[], snapKey = ""): number[] {
-  const [shown, setShown] = useState(target);
-  const live = useRef(target);
-  const key = useRef(snapKey);
-  const signature = target.join(",");
-  useEffect(() => {
-    const from = live.current;
-    if (reducedMotion() || from.length !== target.length || key.current !== snapKey) {
-      key.current = snapKey;
-      live.current = target;
-      setShown(target);
-      return;
-    }
-    const start = performance.now();
-    let frame = 0;
-    const step = (now: number) => {
-      const k = moveEase(Math.min(1, (now - start) / MOVE_MS));
-      const next = target.map((v, i) => from[i]! + (v - from[i]!) * k);
-      live.current = next;
-      setShown(next);
-      if (k < 1) frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, snapKey]);
-  return shown;
-}
-
-/** A figure that rolls to its new value. `unit` changing (cost vs tokens) jumps instead: a roll across units means nothing. */
-function Rolling({ value, format, unit = "" }: { value: number; format: (v: number) => string; unit?: string }) {
-  const [v] = useTween([value], unit);
-  return <>{format(v ?? value)}</>;
-}
-
-/** Keeps a closing element mounted for its exit animation. */
-function usePresence(open: boolean, exitMs: number): { mounted: boolean; closing: boolean } {
-  const [mounted, setMounted] = useState(open);
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      return;
-    }
-    if (!mounted) return;
-    if (reducedMotion()) {
-      setMounted(false);
-      return;
-    }
-    const timer = setTimeout(() => setMounted(false), exitMs);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-  return { mounted: open || mounted, closing: !open && mounted };
 }
 
 function message(cause: unknown): string {
@@ -531,7 +445,7 @@ function WindowTile({ r, burn }: { r: WindowRead; burn: Limits["burn"] }) {
     <div key={r.state} className={cn("cu-tile min-w-56 flex-1 p-6", r.state !== "room" && "cu-wash")} data-state={r.state}>
       <div className="text-xs text-muted-foreground">{r.w.label}</div>
       <div className="cu-num mt-1 text-[40px] font-bold leading-none tracking-[-0.03em] text-foreground">
-        <Rolling value={r.leftPct} format={(v) => `${Math.round(v)}%`} />
+        <Digits text={`${Math.round(r.leftPct)}%`} />
       </div>
       <div className="mt-2 text-sm text-foreground">{verdictOf(r)}</div>
       {projection ? <div className="mt-1 text-xs text-muted-foreground">{projection}</div> : null}
@@ -1286,7 +1200,7 @@ function UsagePage() {
               <div className="min-w-0 space-y-4">
                 <div>
                   <div className="cu-num text-[40px] font-bold tracking-[-0.03em] text-foreground">
-                    <Rolling value={hero} unit={metric} format={(v) => fmtMetric(metric, v)} />
+                    <Digits text={fmtMetric(metric, hero)} />
                   </div>
                   <div className="mt-1 text-sm text-muted-foreground">
                     {sessionCount} {sessionCount === 1 ? "session" : "sessions"}
@@ -1339,11 +1253,11 @@ function UsagePage() {
             </section>
 
             <section aria-label="Totals" className="grid grid-cols-2 gap-6 md:grid-cols-5">
-              <Stat label="Processed tokens" value={<Rolling value={tokensOf(totals)} format={fmtTokens} />} />
-              <Stat label="Cached input" value={<Rolling value={totals.cacheRead} format={fmtTokens} />} />
-              <Stat label="Uncached input" value={<Rolling value={totals.input} format={fmtTokens} />} />
-              <Stat label="Output" value={<Rolling value={totals.output} format={fmtTokens} />} />
-              <Stat label="Cache savings" value={<Rolling value={totals.split.saved} format={fmtCost} />} note="vs uncached input" />
+              <Stat label="Processed tokens" value={<Digits text={fmtTokens(tokensOf(totals))} />} />
+              <Stat label="Cached input" value={<Digits text={fmtTokens(totals.cacheRead)} />} />
+              <Stat label="Uncached input" value={<Digits text={fmtTokens(totals.input)} />} />
+              <Stat label="Output" value={<Digits text={fmtTokens(totals.output)} />} />
+              <Stat label="Cache savings" value={<Digits text={fmtCost(totals.split.saved)} />} note="vs uncached input" />
             </section>
 
             <section aria-label="By type">

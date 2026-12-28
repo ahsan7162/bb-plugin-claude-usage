@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { glyphsOf, unitOf } from "./digits.ts";
 import { foldLine, lineOf, newState, titleOf } from "./sessions.ts";
 import {
   baseModel,
@@ -178,4 +179,14 @@ test("the pinned ccusage checksums are the ones package-lock.json installs", () 
   }
   assert.deepEqual(CCUSAGE_INTEGRITY, fromLock);
   assert.equal(lock.packages["node_modules/ccusage"]?.version, CCUSAGE_VERSION);
+});
+
+test("digits keep their column when a figure grows", () => {
+  const columns = (text: string) => Object.fromEntries(glyphsOf(text).filter((g) => g.digit !== null).map((g) => [g.key, g.digit]));
+  assert.deepEqual(columns("$99.10"), { "-2": 9, "-1": 9, "1": 1, "2": 0 });
+  assert.deepEqual(columns("$1,672.14"), { "-5": 1, "-3": 6, "-2": 7, "-1": 2, "1": 1, "2": 4 });
+  assert.deepEqual(columns("66%"), { "-2": 6, "-1": 6 });
+  assert.deepEqual(columns("265M"), { "-3": 2, "-2": 6, "-1": 5 });
+  assert.equal(unitOf("$1,672.14"), unitOf("$99.10"));
+  assert.notEqual(unitOf("3.44B"), unitOf("36.8M"));
 });
