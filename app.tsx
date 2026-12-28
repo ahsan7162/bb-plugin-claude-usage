@@ -1323,6 +1323,7 @@ function UsagePage() {
 
   const glance = useGlance(byAgent);
   const hero = valueOf(metric, totals);
+  const switching = loading && range !== reportRange;
   const session = limits.limits?.windows.find((w) => w.kind === "five-hour");
   const agentTotal = (a: string) => totalOf((report?.sessions ?? []).filter((s) => s.agent === a).flatMap((s) => s.parts));
   const allAgentsValue = agents.reduce((sum, a) => sum + valueOf(metric, agentTotal(a)), 0);
@@ -1362,7 +1363,7 @@ function UsagePage() {
               }}
             />
           ) : null}
-          <Segmented label="Range" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r, label: RANGE_LABEL[r] }))} />
+          <Segmented label="Range" busy={switching} value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r, label: RANGE_LABEL[r] }))} />
           <Segmented
             label="Measure"
             value={metric}
@@ -1411,7 +1412,7 @@ function UsagePage() {
         ) : report.sessions.length === 0 ? (
           <Notice>No usage in {RANGE_LABEL[reportRange].toLowerCase()}. ccusage reads local logs from Claude Code, Codex, Gemini CLI, OpenCode and the other agent CLIs it supports.</Notice>
         ) : (
-          <div className="cu-groups space-y-10">
+          <div className="cu-page cu-groups space-y-10" data-switching={switching ? "" : undefined}>
             <Section label="Overview" className="grid gap-8 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <div className="min-w-0 space-y-4">
                 <div className="cu-in">
@@ -1449,10 +1450,19 @@ function UsagePage() {
                     );
                   })}
                 </ul>
-                <p className="text-xs text-muted-foreground">
-                  Read by ccusage {ago(report.generatedAt)}
-                  {loading ? ", refreshing" : ""}.
-                </p>
+                {error ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {range === reportRange ? "Reading again" : `Reading ${RANGE_LABEL[range].toLowerCase()}`} failed: {error}. These are still the figures for {RANGE_LABEL[reportRange].toLowerCase()}.{" "}
+                    <button type="button" className="underline underline-offset-2" onClick={reload}>
+                      Try again
+                    </button>
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Read by ccusage {ago(report.generatedAt)}
+                    {loading ? ", refreshing" : ""}.
+                  </p>
+                )}
               </div>
               <div className="min-w-0">
                 <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-foreground">

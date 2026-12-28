@@ -454,6 +454,13 @@ button.cu-chip:active {
     opacity var(--cu-hover) ease-out;
 }
 /* Another range is being read: the old figures step back until the new ones roll in. A cached range is back before this starts. */
+.cu-page {
+  transition: opacity 300ms ease-out;
+}
+.cu-page[data-switching] {
+  opacity: 0.4;
+  transition-delay: 150ms;
+}
 .cu-ac .cu-list > li > button:hover .cu-chevron {
   translate: 0 2px;
 }
