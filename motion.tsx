@@ -1,6 +1,6 @@
 // The page's motion. tokens.css holds the CSS side of the same values; under reduced motion every change is instant.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, RefObject } from "react";
 import { glyphsOf, unitOf } from "./digits";
 
 const MOVE_MS = 420;
@@ -151,4 +151,22 @@ export function useGlide<T extends HTMLElement>(rows: unknown) {
     return () => sizes.disconnect();
   }, [rows]);
   return ref;
+}
+
+/** Sticks the page's bar while it fits on one row. --cu-bar tells everything below how much of the top it covers. */
+export function useStickyBar(scroller: RefObject<HTMLElement | null>, bar: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const el = bar.current;
+    const root = scroller.current;
+    if (!el || !root) return;
+    const measure = () => {
+      const oneRow = el.offsetHeight < 90;
+      el.toggleAttribute("data-sticky", oneRow);
+      // Its `top` is negative: that much of the padding slides out of view.
+      root.style.setProperty("--cu-bar", oneRow ? `${el.offsetHeight + (parseFloat(getComputedStyle(el).top) || 0)}px` : "0px");
+    };
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(el);
+    return () => sizes.disconnect();
+  }, [scroller, bar]);
 }

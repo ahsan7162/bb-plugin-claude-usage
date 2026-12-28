@@ -2,7 +2,7 @@
 // every view; filters (providers, model) and the cost/tokens switch are applied
 // here, so switching them never runs ccusage again.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { definePluginApp, useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract, Session } from "./contract";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { Digits, FOLD_MS, nth, reducedMotion, scrollBehavior, useGlide, usePresence, useTween } from "./motion";
+import { Digits, FOLD_MS, nth, reducedMotion, scrollBehavior, useGlide, usePresence, useStickyBar, useTween } from "./motion";
 import "./tokens.css";
 
 type Report = { generatedAt: number; days: { date: string; parts: Part[] }[]; sessions: Session[]; prices: Record<string, Price> };
@@ -24,7 +24,8 @@ type Limits = {
   observedAt: number;
 };
 type Metric = "cost" | "tokens";
-type Tab = "sessions" | "days" | "models";
+const TABS = ["sessions", "days", "models"] as const;
+type Tab = (typeof TABS)[number];
 
 const RANGE_LABEL: Record<Range, string> = { today: "Today", "7d": "7 days", "30d": "30 days", "90d": "90 days", all: "All time" };
 const AGENT_LABEL: Record<string, string> = {
@@ -278,9 +279,9 @@ function Segmented<T extends string>({ value, options, onChange, label, busy }: 
   );
 }
 
-function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+function SectionTitle({ children, aside, className }: { children: ReactNode; aside?: ReactNode; className?: string }) {
   return (
-    <div className="mb-3 flex min-h-8 flex-wrap items-center justify-between gap-2">
+    <div className={cn("mb-3 flex min-h-8 flex-wrap items-center justify-between gap-2", className)}>
       <h2 className="text-sm font-medium text-foreground">{children}</h2>
       {aside}
     </div>
@@ -879,6 +880,15 @@ function SessionsList({ sessions, metric, colorOf, partsOf }: { sessions: Sessio
   }, [sessions, partsOf, query, sort, metric]);
   const max = Math.max(0, ...rows.map((r) => valueOf(metric, r.t)));
   const list = useGlide<HTMLUListElement>(rows);
+  const more = useRef<HTMLButtonElement>(null);
+  const left = rows.length - shown;
+  // The next page loads before its place is on screen; the button is there for a keyboard and as a fallback.
+  useEffect(() => {
+    if (!more.current) return;
+    const near = new IntersectionObserver(([entry]) => entry?.isIntersecting && setShown((n) => n + PAGE), { root: more.current.closest(".cu-scroll"), rootMargin: "800px 0px" });
+    near.observe(more.current);
+    return () => near.disconnect();
+  }, [shown, left > 0]);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -943,9 +953,9 @@ function SessionsList({ sessions, metric, colorOf, partsOf }: { sessions: Sessio
           ))}
         </ul>
       )}
-      {rows.length > shown ? (
-        <Button variant="ghost" size="sm" onClick={() => setShown(shown + PAGE)}>
-          Show {Math.min(PAGE, rows.length - shown)} more of {rows.length - shown}
+      {left > 0 ? (
+        <Button ref={more} variant="ghost" size="sm" onClick={() => setShown(shown + PAGE)}>
+          Show {Math.min(PAGE, left)} more of {left}
         </Button>
       ) : null}
     </div>
@@ -1083,6 +1093,9 @@ function UsagePage() {
   const limits = useLimits();
   const now = useNow();
   const breakdown = useRef<HTMLElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  useStickyBar(scroller, bar);
 
   useEffect(() => {
     remembered.range = range;
@@ -1162,7 +1175,10 @@ function UsagePage() {
     [days, metric],
   );
 
+  // Which side the next tab's content comes in from.
+  const [from, setFrom] = useState(0);
   const pickDay = (date: string) => {
+    setFrom(Math.sign(TABS.indexOf("days") - TABS.indexOf(tab)));
     setTab("days");
     setFocusDay(date);
     setPicked({ day: date });
@@ -1173,16 +1189,57 @@ function UsagePage() {
     row?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
     if (!reducedMotion()) row?.animate([{ background: "color-mix(in oklab, var(--cu-accent) 30%, transparent)" }, {}], { duration: 1400, easing: "ease-out" });
   }, [picked]);
+
+  // Changing tab while its row is stuck to the top goes to the start of the new list, not to wherever the old one was.
+  const stuck = useRef(false);
+  const changeTab = (next: Tab) => {
+    const section = breakdown.current;
+    const root = scroller.current;
+    if (section && root) {
+      const covered = parseFloat(getComputedStyle(section).scrollMarginTop);
+      stuck.current = section.getBoundingClientRect().top - root.getBoundingClientRect().top < covered;
+      // Room for a short list to start right under the tabs.
+      section.style.minHeight = stuck.current ? `${root.clientHeight - covered}px` : "";
+    }
+    setFrom(Math.sign(TABS.indexOf(next) - TABS.indexOf(tab)));
+    setTab(next);
+  };
+  useLayoutEffect(() => {
+    if (stuck.current && scroller.current) {
+      breakdown.current?.scrollIntoView({ block: "start", behavior: "instant" });
+      // Scrolling rounds to whole pixels: half a pixel short and the tabs would come loose.
+      scroller.current.scrollTop += 1;
+    }
+    stuck.current = false;
+  }, [tab]);
+
   const glance = useGlance(byAgent);
   const hero = valueOf(metric, totals);
+  const session = limits.limits?.windows.find((w) => w.kind === "five-hour");
   const agentTotal = (a: string) => totalOf((report?.sessions ?? []).filter((s) => s.agent === a).flatMap((s) => s.parts));
   const allAgentsValue = agents.reduce((sum, a) => sum + valueOf(metric, agentTotal(a)), 0);
 
   return (
-    <div className="h-full min-h-0 flex-1 overflow-y-auto">
-      <div className="cu-ac cu-groups mx-auto box-border w-full max-w-5xl space-y-10 px-4 pb-12 pt-4 md:px-8 md:pt-6">
-        <header className="flex flex-wrap items-center gap-2">
-          <h1 className="mr-auto text-base font-medium text-foreground">Usage Explorer</h1>
+    <div ref={scroller} className="cu-scroll h-full min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+      <div className="cu-ac cu-groups mx-auto box-border w-full max-w-5xl space-y-10 px-4 pb-12 md:px-8">
+        <header ref={bar} className="cu-top -mx-4 mb-7 flex flex-wrap items-center gap-2 px-4 pb-3 pt-4 md:-mx-8 md:px-8 md:pt-6">
+          <div className="relative flex-auto">
+            <h1 className="cu-title text-base font-medium text-foreground">Usage Explorer</h1>
+            {report && report.sessions.length > 0 ? (
+              // Scrolled down, the title gives way to the figure the page is about. What does not fit wraps out of sight.
+              <button
+                type="button"
+                title="Back to the top"
+                onClick={() => scroller.current?.scrollTo({ top: 0, behavior: scrollBehavior() })}
+                className="cu-now absolute inset-0 flex h-6 cursor-pointer flex-wrap items-baseline gap-x-2 overflow-hidden rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="text-base font-medium text-foreground">
+                  <Digits text={fmtMetric(metric, hero)} />
+                </span>
+                {model ? <span className="text-xs leading-6 text-muted-foreground">on {model}</span> : session ? <span className="cu-num text-xs leading-6 text-muted-foreground">{Math.round(Math.max(0, 100 - session.usedPercent))}% of session left</span> : null}
+              </button>
+            ) : null}
+          </div>
           {agents.length > 0 ? (
             <ProviderPicker
               detected={agents}
@@ -1317,13 +1374,14 @@ function UsagePage() {
               </section>
             ) : null}
 
-            <section ref={breakdown} aria-label="Breakdown" className="scroll-mt-4">
+            <section ref={breakdown} aria-label="Breakdown" className="cu-breakdown">
               <SectionTitle
+                className="cu-tabs"
                 aside={
                   <Segmented
                     label="Breakdown"
                     value={tab}
-                    onChange={setTab}
+                    onChange={changeTab}
                     options={[
                       { value: "sessions", label: "Sessions" },
                       { value: "days", label: "Days" },
@@ -1334,7 +1392,7 @@ function UsagePage() {
               >
                 Breakdown
               </SectionTitle>
-              <div key={tab} className="cu-tab">
+              <div key={tab} className="cu-tab" style={{ "--from": `${from * 32}px` } as CSSProperties}>
                 {tab === "sessions" ? (
                   <SessionsList sessions={report.sessions} metric={metric} colorOf={colorOf} partsOf={partsOf} />
                 ) : tab === "days" ? (
